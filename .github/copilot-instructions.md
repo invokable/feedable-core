@@ -16,8 +16,7 @@ https://github.com/invokable/feedable
 - **Framework**: Laravel 12.x+
 - **Testing**: Pest PHP 4.x. Orchestra Testbench 10.x
 - **Code Quality**: Laravel Pint (PSR-12)
-- Vercel でデータベースなしでも動くようにする。~~`vercel-php`がまだPHP8.3しか使えないので8.3に制限。~~ PHP8.5まで対応したので制限を解除して8.4以上を対象にする。
-- Vercel製の[agent-browser](https://github.com/vercel-labs/agent-browser)とCloud provider [Browserbase](https://www.browserbase.com/) の組み合わせならVercelでも動かせてリアルブラウザでのスクレイピングが可能。
+- Vercel でデータベースなしでも動くようにする。
 
 ## Commands
 ```bash
@@ -45,15 +44,12 @@ composer run serve        # Serve the application using the testbench/workbench 
 
 ## スクレイピング
 - LaravelのHTTPクライアント: これで取得できるなら一番簡単。
-- agent-browser + Browserbase: Vercelでも動かせるのでブラウザが必要な場合はこれをメインに対応。Browserbaseは無料プランでは月1時間まで。htmlだけ取得してすぐ終了すれば20秒程度なのでキャッシュ時間を長くすれば十分使えるはず。
-- Playwright(`playwright-php/playwright`, `revolution/salvager`): JavaScriptで動的に生成されるページを取得する場合に使う。Vercelでは動かせない。
-- Cloudflare Browser Rendering: Vercelでも使えるはず。個別にAPIトークンの設定が必要。無料プランでは1日10分まで。
+- FirecrawlはAPIを呼び出すだけで使えるブラウザ。無料アカウントのAPIキーでも、APIキーなしでも使えるのでブラウザが必要な場合はこれをメインにする。
 
 ## HTML解析
 - DOMDocument: PHP8.3以下用。
 - Dom\HTMLDocument: PHP8.4以上用。
 - Symfony DomCrawler: 7.xはPHP8.1以上。8.0はPHP8.4以上。
-- PlaywrightのLocator: `playwright-php/playwright`の`$page->locator()`はquerySelectorAllに似た使い方ができる。
 
 ## Feedable Core
 
@@ -157,74 +153,6 @@ $xml = RSS::each($rss, function (DOMElement $item) {
 ```
 
 ほとんど同じ`Atom`クラスもある。
-
-## agent-browser + 外部サービス
-
-Vercelでも使える方法は現状では多分これだけ。
-
-Laravelのプロジェクトレベルでagent-browserをインストール。package.jsonの`dependencies`はagent-browserのみにし、他は`devDependencies`に移動する。
-```shell
-npm install agent-browser
-```
-
-composer.jsonのscriptsセクションにVercel用のビルドコマンドを追加。通常のアセットビルドの後にdevを除いて再度インストールする。これでagent-browserのみがインストールされる。全部含めると250MBのサイズ制限でエラーになる。
-```json
-        "vercel": [
-            "@php artisan optimize",
-            "@php artisan migrate --force",
-            "npm install",
-            "npm run build",
-            "npm install --omit=dev"
-        ],
-```
-
-vercel.jsonの設定も重要。
-excludeFilesを設定しつつ`node_modules/**`を含めない。vercel-phpのデフォルトはnode_modulesを除外するのでこう設定しないとインストールしたagent-browserが残らない。
-```json
-    "builds": [
-        {
-            "src": "/api/index.php",
-            "use": "vercel-php@0.9.0",
-            "config": {
-                "excludeFiles": [
-                    ".git/**",
-                    "tests/**",
-                    "*.md",
-                    "vercel.json",
-                    ".vercelignore"
-                ]
-            }
-        },
-```
-
-プロジェクトローカルのagent-browserを使うための`npx agent-browser`、socket用の一時ディレクトリをenvで指定。AGENT_BROWSER_SOCKET_DIRはVercelやLambdaでしか必要になりそうにない設定。
-```json
-    "env": {
-        "SALVAGER_AGENT_BROWSER_PATH": "npx agent-browser",
-        "AGENT_BROWSER_SOCKET_DIR": "/tmp/"
-    }
-```
-実際に動いてるvercel.jsonはここ。
-https://github.com/invokable/feedable/blob/main/vercel.json
-
-### Browserbase
-https://www.browserbase.com/
-
-VercelのEnvironment Variablesでは以下を設定。AGENT_BROWSER_PROVIDERはvercel.jsonでもいい。
-
-```dotenv
-AGENT_BROWSER_PROVIDER=browserbase
-BROWSERBASE_PROJECT_ID=
-BROWSERBASE_API_KEY=
-```
-
-### Kernel
-https://www.kernel.sh/
-
-```dotenv
-AGENT_BROWSER_PROVIDER=kernel
-KERNEL_API_KEY=
-```
 
 ## デプロイ
 Vervelへのデプロイはデータベースなしなら簡単だけどデータベースを使ってキャッシュが推奨。
