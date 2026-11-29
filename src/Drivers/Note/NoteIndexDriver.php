@@ -6,6 +6,8 @@ namespace Revolution\Feedable\Drivers\Note;
 
 use Carbon\Carbon;
 use Exception;
+use Firecrawl\Client\FirecrawlClient;
+use Firecrawl\Models\ScrapeOptions;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -17,7 +19,6 @@ use Revolution\Feedable\Core\Enums\Timezone;
 use Revolution\Feedable\Core\Response\ErrorResponse;
 use Revolution\Feedable\Core\Response\ResponseFactory;
 use Revolution\Feedable\Core\Support\AbsoluteUri;
-use Revolution\Salvager\AgentBrowser;
 use Revolution\Salvager\Facades\Salvager;
 use Symfony\Component\DomCrawler\Crawler;
 
@@ -51,22 +52,20 @@ class NoteIndexDriver implements FeedableDriver
 
     public function handle(): array
     {
-        // agent-browserで取得するサンプル。
-        // Salvager::agent()の返り値はvoidなので参照渡しで$htmlに入れる
-        Salvager::agent(function (AgentBrowser $agent) use (&$html) {
-            // ブラウザで開く
-            $agent->open($this->baseUrl);
-            // ページの読み込み完了を待つ
-            $agent->run('wait --load domcontentloaded');
+        // Firecrawlで取得するサンプル。
+        // Salvager::firecrawl()の返り値はvoidなので参照渡しで$htmlに入れる
+        Salvager::firecrawl(function (FirecrawlClient $firecrawl) use (&$html) {
+            $doc = $firecrawl->scrape(
+                $this->baseUrl,
+                ScrapeOptions::with(
+                    formats: ['rawHtml'],
+                    waitFor: 5000,
+                ),
+            );
 
-            // HTMLを取得
-            // agent-browserのアップデートで使い方が変わるのでCSSセレクタでの指定が安定。
-            $html = $agent->html('body');
+            $html = $doc->getRawHtml();
 
             // ここで複雑なことはせずhtmlだけ取得してすぐに抜ける
-
-            // ブラウザを閉じる。省略化。
-            // $agent->close();
         });
 
         if (app()->runningUnitTests() && ! empty($html)) {
@@ -79,8 +78,8 @@ class NoteIndexDriver implements FeedableDriver
          * 「今日の注目記事」パート
          */
         $items = $crawler->filter('section')
-            ->eq(2)
-            ->filter('div.h-auto.shrink-0')
+            ->eq(0)
+            ->filter('div.flex.w-full.rounded')
             ->each(function (Crawler $node) {
                 $title = $node->filter('h3');
                 if ($title->count() === 0) {
@@ -99,7 +98,7 @@ class NoteIndexDriver implements FeedableDriver
                     $image = null;
                 }
 
-                $author = $node->filter('div.truncate')->text();
+                $author = $node->filter('span.truncate')->text();
 
                 $date = $node->filter('time')->text();
                 // ○時間前、○日前、○年前などをCarbon::parse可能な英語に

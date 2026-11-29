@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Revolution\Salvager\Facades\Salvager;
 
 it('returns json feed', function (): void {
-    Salvager::expects('agent')->once();
+    Salvager::expects('firecrawl')->once();
 
     $response = $this->getJson('/note/index.json');
 
